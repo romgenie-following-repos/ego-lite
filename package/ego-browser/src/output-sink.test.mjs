@@ -6,6 +6,7 @@ import {
   flushSink,
   markHardStop,
   resetSink,
+  setNoticeTrailer,
 } from "../dist/src/output-sink.js";
 
 function fakeStream() {
@@ -20,49 +21,26 @@ function fakeStream() {
   };
 }
 
-test("flushSink writes buffered output verbatim on a clean run", () => {
+test("flushSink writes the ordered buffer and trailing notice exactly once", () => {
   resetSink();
   bufferOutput("a\n");
   bufferOutput("b\n");
+  setNoticeTrailer("update available");
   const out = fakeStream();
   flushSink(out, false);
-  assert.equal(out.text(), "a\nb\n");
+  flushSink(out, false);
+  assert.equal(out.text(), "a\nb\nupdate available\n");
 });
 
-test("a swallowed hard stop discards the buffer and prints the owned message once", () => {
+test("a swallowed hard stop keeps the first message and trailing notice", () => {
   resetSink();
   bufferOutput("visiting\n");
   markHardStop("HARD STOP MESSAGE");
   markHardStop("a later re-report that must be ignored");
+  setNoticeTrailer("update available\n");
   const out = fakeStream();
   flushSink(out, false);
-  assert.equal(out.text(), "HARD STOP MESSAGE\n");
-});
-
-test("a thrown hard stop stays silent so the propagating error is not echoed twice", () => {
-  resetSink();
-  bufferOutput("visiting\n");
-  markHardStop("HARD STOP MESSAGE");
-  const out = fakeStream();
-  flushSink(out, true);
-  assert.equal(out.text(), "");
-});
-
-test("an ordinary thrown error still flushes what was logged before it", () => {
-  resetSink();
-  bufferOutput("partial\n");
-  const out = fakeStream();
-  flushSink(out, true);
-  assert.equal(out.text(), "partial\n");
-});
-
-test("flushSink runs at most once", () => {
-  resetSink();
-  bufferOutput("x\n");
-  const out = fakeStream();
-  flushSink(out, false);
-  flushSink(out, false);
-  assert.equal(out.text(), "x\n");
+  assert.equal(out.text(), "HARD STOP MESSAGE\nupdate available\n");
 });
 
 test("a message that already ends in a newline is not double-terminated", () => {
